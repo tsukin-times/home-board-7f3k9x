@@ -1,0 +1,1186 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="color-scheme" content="dark" />
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+<meta http-equiv="Pragma" content="no-cache" />
+<meta http-equiv="Expires" content="0" />
+<meta name="page-build" content="2026-12-28.2" />
+<link rel="icon" href="data:," />
+<title>家族ダッシュボード</title>
+<style>
+  :root{
+    --bg:#081426;
+    --bg2:#0b1d36;
+    --panel:#102540;
+    --panel2:#0d2038;
+    --line:rgba(160,195,235,.18);
+    --text:#eef4ff;
+    --muted:#a9bed8;
+    --muted2:#7f97b5;
+    --accent:#f5c542;
+    --accent2:#4cc3ff;
+    --green:#43d17c;
+    --amber:#f5b942;
+    --red:#ff6b6b;
+    --rain:#5db2ff;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0;
+    background:var(--bg);
+    color:var(--text);
+    font-family:"Hiragino Kaku Gothic ProN","Hiragino Sans","Noto Sans JP","Yu Gothic UI","Yu Gothic",Meiryo,system-ui,sans-serif;
+    overflow:hidden;
+    height:100dvh;
+  }
+  .dash{
+    height:100dvh;
+    display:grid;
+    grid-template-columns:minmax(0,1fr);
+    grid-template-rows:minmax(0,38fr) minmax(0,48fr) auto 44px;
+    padding:10px 16px 0;
+    gap:10px;
+    background:
+      radial-gradient(900px 420px at 18% -10%, rgba(76,195,255,.14), transparent 60%),
+      linear-gradient(180deg,var(--bg2),var(--bg) 55%);
+  }
+
+  /* ===== 時計エリア（左：日付 / 右：時計） ===== */
+  .clock-zone{
+    height:100%;
+    min-height:0;
+    overflow:hidden;
+    display:grid;
+    grid-template-columns:auto 1fr;
+    align-items:center;
+    column-gap:clamp(14px,2.5vw,36px);
+    position:relative;
+    padding:2px 12px 0;
+  }
+  .date-col{
+    display:flex;flex-direction:column;justify-content:flex-start;gap:2px;
+    line-height:1.12;white-space:nowrap;min-width:0;min-height:0;height:100%;
+    padding-left:6px;
+    align-self:stretch;
+    overflow:hidden;
+  }
+  .date-year{font-size:clamp(1rem,2vw,1.5rem);font-weight:700;color:var(--muted);letter-spacing:.06em;font-variant-numeric:tabular-nums}
+  .date-md{font-size:clamp(1.9rem,4.2vw,3.4rem);font-weight:800;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+  .date-md .dow-inline{font-size:.6em;font-weight:800;margin-left:.08em}
+  .date-md .dow-sun{color:#ff9a9a}
+  .date-md .dow-sat{color:#8fc7ff}
+  /* ミニカレンダー（日付カラム内・当月分。残りの縦スペースいっぱいに伸ばす）
+     【はみ出し対策】以前は CSS Grid の grid-auto-rows:minmax(0,1fr) で行を
+     均等配分していたが、実機（Fire HD / Fully Kiosk の古いWebView）では
+     暗黙行の fr が効かず行が内容サイズまで広がり、6週ある月では最終行が
+     時計ゾーンの下端からはみ出して天気パネルに隠れていた。
+     そのため行配分は Flexbox に変更する：カレンダー全体を縦フレックスにし、
+     週ごとの行（.mc-row）を flex:1 1 0 + min-height:0 で均等に縮める。
+     Flex の縮小は古いWebViewでも確実に効くため、週数によらず全行が
+     確保された高さの中に必ず収まる。 */
+  .mini-cal{
+    flex:1 1 0;min-height:0;width:100%;margin-top:clamp(6px,1.2vh,12px);
+    display:flex;flex-direction:column;
+    overflow:hidden;
+    --today-lift:3px;
+  }
+  .mini-cal .mc-row{
+    display:flex;flex-direction:row;align-items:stretch;
+    flex:1 1 0;min-height:0;min-width:0;
+    overflow:visible;
+  }
+  .mini-cal .mc-row.mc-head{flex:0 0 auto}
+  .mini-cal .mc-h{
+    flex:1 1 0;min-width:0;
+    display:flex;align-items:center;justify-content:center;
+    font-size:clamp(.78rem,1.8vh,.95rem);font-weight:700;color:var(--muted2);line-height:1.2;
+    padding:1px 0 3px;
+  }
+  .mini-cal .mc-h.sun{color:#ff9a9a}
+  .mini-cal .mc-h.sat{color:#8fc7ff}
+  .mini-cal .mc-d{
+    flex:1 1 0;
+    display:flex;align-items:center;justify-content:center;min-height:0;min-width:0;
+    font-size:clamp(.82rem,2.1vh,1.1rem);font-weight:600;color:var(--text);
+    font-variant-numeric:tabular-nums;line-height:1.2;
+  }
+  .mini-cal .mc-d.sun{color:#ff9a9a}
+  .mini-cal .mc-d.sat{color:#8fc7ff}
+  .mini-cal .mc-d.holiday{color:#ff9a9a}
+  /* 数字を包む span には固定高さ・overflow:hidden・border-radius を付けない。
+     以前は全日付の span に height:min(1.9em,88%) + aspect-ratio + border-radius:50% +
+     overflow:hidden が付いており、実機WebViewでは aspect-ratio が効かず今日の丸が
+     横長の楕円に潰れ、さらに丸いクリップ境界で数字の上が丸く欠けて見えていた。
+     今日の丸は JS が実測したセル寸法から --today-d（px・正円）を与える方式にする。
+     line-height は 1.2 を確保し、数字の上下が欠けないようにする */
+  .mini-cal .mc-d span{
+    display:inline-flex;align-items:center;justify-content:center;line-height:1.2;
+  }
+  /* 今日の黄色い丸は数字 span の背景ではなく、セル（.mc-d.today）の
+     ::before として絶対配置で描く。以前は span 自体を丸くしていたが、
+     丸が行高より大きいため、実機WebViewのフレックス中央揃えが
+     「はみ出し時は上端揃え」にフォールバックし、はみ出し分が全部
+     下に寄って丸が下へズレ、下の行の数字に被って見えていた。
+     ::before を top/left 50% + translate(-50%,-50%) で置けば、
+     セルの真の中心に必ず置かれ、はみ出しは上下均等になる。 */
+  /* 丸と中の数字は揃っているが、両方ごと少し下に寄って見える（実機確認）。
+     フォントの行ボックスには下側に余白が含まれ、中央揃えでも見た目の
+     中心が下がるため、丸と数字を一緒に数pxだけ上へ補正する。
+     --today-lift が両者共通の補正量。 */
+  .mini-cal .mc-d.today::before{
+    content:"";position:absolute;left:50%;top:50%;
+    width:var(--today-d,2.1em);height:var(--today-d,2.1em);
+    transform:translate(-50%,calc(-50% - var(--today-lift,3px)));
+    background:var(--accent);border-radius:50%;
+    box-shadow:0 0 0 2px rgba(245,197,66,.18);
+    z-index:0;pointer-events:none;
+  }
+  .mini-cal .mc-d.today span{
+    color:#1a1400;font-weight:900;
+    font-size:.78em;line-height:1.2;
+    position:relative;z-index:1;
+    transform:translateY(calc(-1 * var(--today-lift,3px)));
+  }
+  .mini-cal .mc-d.today{overflow:visible;position:relative;z-index:2}
+  .time-line{
+    display:flex;align-items:baseline;justify-content:center;
+    font-variant-numeric:tabular-nums;
+    font-feature-settings:"tnum" 1;
+    line-height:.95;
+    font-weight:800;
+    letter-spacing:.01em;
+    white-space:nowrap;
+    max-width:100%;
+    min-width:0;
+    overflow:hidden;
+  }
+  /* 高さ基準(vh)を主役に大きく取る。横幅(vw)でも上限をかけ、
+     ゾーン(画面の約40%)の縦・横どちらにも必ず収まる計算にする */
+  .time-hm{font-size:min(31vh,23vw)}
+  .time-sec{font-size:min(10.5vh,7vw);color:var(--muted);font-weight:700;margin-left:.18em}
+  .time-colon{animation:blink 1s steps(1) infinite}
+  @keyframes blink{50%{opacity:.35}}
+  @media (prefers-reduced-motion: reduce){ .time-colon{animation:none} }
+
+  /* バッテリー（右上） */
+  .battery{
+    position:absolute;top:6px;right:8px;
+    display:none;align-items:center;gap:7px;
+  }
+  .battery.show{display:flex}
+  .batt-shell{
+    width:62px;height:16px;border:2px solid rgba(230,240,255,.65);border-radius:4px;position:relative;padding:2px;
+  }
+  .batt-shell::after{content:"";position:absolute;right:-7px;top:3px;width:4px;height:6px;background:rgba(230,240,255,.65);border-radius:0 2px 2px 0}
+  .batt-fill{height:100%;border-radius:2px;background:var(--green);transition:width .5s ease, background .3s}
+  .batt-bolt{display:none;width:16px;height:16px;color:var(--accent)}
+  .battery.charging .batt-bolt{display:block}
+  .batt-label{font-size:.82rem;color:var(--muted);font-weight:700;display:none}
+  .battery.charging .batt-label{display:block}
+
+  /* ===== 中段 ===== */
+  .middle{
+    display:grid;
+    grid-template-columns:1.45fr 1fr;
+    gap:12px;
+    min-height:0;
+    min-width:0;
+    overflow:hidden;
+  }
+  .panel{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:14px;
+    padding:10px 14px;
+    min-width:0;
+    min-height:0;
+    overflow:hidden;
+  }
+  .panel h2{
+    margin:0 0 6px;font-size:.92rem;letter-spacing:.08em;color:var(--muted);font-weight:700;
+    display:flex;align-items:center;gap:8px;flex:0 0 auto;
+  }
+  .panel h2 .place{color:var(--text);letter-spacing:0;font-size:1rem}
+
+  /* 天気 ― パネル内を縦フレックスにし、上部ブロックが枠に合わせて縮めるようにして
+     時間帯予報（最下段）がパネル下端からはみ出さないようにする */
+  .wx-panel{display:flex;flex-direction:column;overflow:hidden;padding-top:8px;padding-bottom:8px}
+  .wx-panel h2{margin-bottom:4px}
+  #wxBody{flex:1 1 auto;min-height:0;display:flex;flex-direction:column}
+  /* パターンB改：左=アイコン+状態 / 中央=気温+体感・風速 / 右=タイル3枚 / 下段=雨予報の一言 */
+  .wx-top{
+    flex:1 1 auto;min-height:0;
+    display:grid;
+    grid-template-columns:auto minmax(0,1fr) minmax(160px,200px);
+    grid-template-rows:minmax(0,1fr) auto;
+    column-gap:clamp(12px,1.8vw,22px);
+    row-gap:5px;
+    align-items:center;
+  }
+  .wx-left{grid-column:1;grid-row:1;text-align:center;min-width:0;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center}
+  .wx-icon{width:clamp(56px,11vh,96px);height:clamp(56px,11vh,96px);flex:0 1 auto;min-height:0;margin:0 auto;color:var(--accent)}
+  .wx-icon svg{width:100%;height:100%}
+  /* 天気の説明文は折り返し可にする。以前は nowrap で、実機では左カラムの
+     幅の実測がずれて文が中央カラムへはみ出し、「体感」の文字に被っていた。
+     折り返しを許可し文字も少し小さくすれば、カラム幅がどう測られても
+     文は必ずカラムの中に収まり、横方向の重なりが起こらない */
+  .wx-desc{font-size:clamp(1.15rem,2.4vh,1.55rem);font-weight:800;line-height:1.2;margin-top:3px;text-align:center}
+  .wx-center{grid-column:2;grid-row:1;min-width:0;min-height:0}
+  .wx-temp{font-size:clamp(3.4rem,9.5vh,5rem);font-weight:800;line-height:1;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .wx-temp small{font-size:.42em;font-weight:700;margin-left:.06em}
+  /* 体感・風速の行は「・」区切りをやめ、2つの塊を間隔だけで並べる1行にする。
+     以前は塊単位で折り返せるようにしていたが、実機では中央カラムが狭く
+     2行目に落ちた「・風速」が下段の雨予報の文へはみ出して重なり、
+     行頭に来た「・」も目立っていた。気温とこの行の文字を抑えて
+     1行に収まる幅を確保し、折り返し自体を起こさないことで、
+     雨予報の文との重なりを根本からなくす */
+  .wx-sub{margin-top:5px;font-size:clamp(.88rem,1.8vh,1.08rem);font-weight:700;color:var(--muted);font-variant-numeric:tabular-nums;display:flex;flex-wrap:nowrap;column-gap:.55em}
+  .wx-sub .wx-seg{white-space:nowrap}
+  .wx-sub b{color:var(--text)}
+  .wx-tiles{grid-column:3;grid-row:1 / span 2;display:flex;flex-direction:column;gap:6px;min-width:0;min-height:0}
+  /* タイルは文字が上下に潰れないよう、1枚ごとに最低高さを確保し行高さを詰める。
+     以前は flex で高さが文字サイズ以下まで縮み、overflow:hidden で
+     「最高」「12℃」などの上下が切れて潰れて見えていた */
+  .wx-tile{
+    flex:1 1 0;min-height:clamp(34px,6.4vh,56px);
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    background:var(--panel2);border:1px solid var(--line);border-radius:12px;padding:3px 14px;overflow:hidden;
+  }
+  .wx-tile .tl{font-size:clamp(1.02rem,2.2vh,1.25rem);font-weight:800;white-space:nowrap;line-height:1.1}
+  .wx-tile.hi .tl{color:#ffb3b3}
+  .wx-tile.lo .tl{color:#a9d6ff}
+  .wx-tile.pop .tl{color:var(--rain)}
+  .wx-tile .tv{font-size:clamp(1.55rem,3.4vh,2rem);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.05}
+  .wx-tile .tv small{font-size:.6em;font-weight:700;color:var(--muted)}
+  .wx-rain-note{grid-column:1 / span 2;grid-row:2;font-size:clamp(1rem,2.2vh,1.3rem);font-weight:800;color:#bfe0ff;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .wx-rain-note.rain{color:var(--rain)}
+  .wx-status{color:var(--muted);font-size:1rem;padding:8px 0}
+  .hourly{
+    flex:0 0 auto;margin-top:6px;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;
+    padding-bottom:2px;scrollbar-width:thin;scrollbar-color:rgba(160,195,235,.4) transparent;
+    background:transparent;
+  }
+  /* 【塗りつぶし修正・再方針転換】通常タイルは背景も枠線も透明にし、
+     パネルの地色そのままにする。実機の古いWebViewではタイルへの
+     不透明な塗りがまだらに抜けて見えたため、塗ること自体をやめる。
+     強調は2種類だけに絞り、はっきり差が出るようにする：
+     ・雨の時間 … 明るい青でしっかり塗る（従来の雨色より明るく濃く）
+     ・現在時刻 … 塗らず、黄色い枠で囲う
+     雨かつ現在の場合は、青い塗りの上に黄色い枠を重ねて両方を示す。 */
+  .hour{
+    flex:0 0 auto;width:60px;text-align:center;padding:4px 3px 3px;border-radius:8px;
+    background-color:transparent;border:1px solid transparent;line-height:1.2;
+  }
+  .hour.is-rain{background-color:#1e6fc4}
+  .hour.is-rain .p{color:#e3f2ff}
+  .hour.now{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+  .hour.now .h{color:var(--accent)}
+  .hour .h{font-size:.86rem;color:var(--muted);font-weight:700}
+  .hour .ic{width:20px;height:20px;margin:1px auto 0;color:var(--accent)}
+  .hour .ic svg{width:100%;height:100%}
+  .hour .t{font-size:1.04rem;font-weight:800;font-variant-numeric:tabular-nums}
+  .hour .p{font-size:.84rem;color:var(--rain);font-weight:700;font-variant-numeric:tabular-nums;min-height:1em}
+
+  /* ごみの日 */
+  .trash-panel{display:flex;flex-direction:column;padding-bottom:14px}
+  .trash-row{display:flex;align-items:center;gap:12px;padding:5px 0;flex:0 0 auto}
+  .trash-row + .trash-row{border-top:1px dashed var(--line)}
+  .trash-when{
+    flex:0 0 64px;text-align:center;font-weight:800;font-size:.95rem;color:var(--bg);
+    background:var(--muted);border-radius:8px;padding:5px 4px;line-height:1.15;
+  }
+  .trash-row.today .trash-when{background:var(--accent2)}
+  .trash-row.tomorrow .trash-when{background:var(--accent)}
+  .trash-row.tomorrow{opacity:.78}
+  .trash-row>div:last-child{flex:1 1 auto;min-width:0}
+  /* 折り返しは「・」の区切りでのみ起こす（塊 .tseg は nowrap のフレックス）。
+     以前は overflow-wrap:anywhere で「ペッ／トボトル」のように
+     単語の途中で割れてしまっていた */
+  .trash-names{font-size:1.24rem;font-weight:800;line-height:1.22;display:flex;flex-wrap:wrap}
+  .trash-names .tseg{white-space:nowrap}
+  .trash-names .none{color:var(--muted);font-size:1.1rem;font-weight:700}
+  .trash-sub{font-size:.86rem;color:var(--muted);font-weight:600;margin-top:1px}
+  .trash-alert{
+    display:none;margin:8px 2px 2px;background:var(--accent);color:#1a1400;border-radius:10px;
+    padding:8px 12px;text-align:center;flex:0 0 auto;
+  }
+  /* 帯の中の文字は flex で折り返し、改行は必ず「・」の区切り位置でだけ起こるようにする。
+     項目ごとに nowrap の塊（seg）にし、「今日は」「の日です」も塊として扱うため、
+     「ペットボト／ル」や行頭の「です」のような中途半端な改行にならない。
+     2行になるときは各行が中央寄せになり、帯の中でバランスよく収まる。
+     文字サイズは、木曜の長い種類名でも「ペットボトル」の手前で改行して
+     2行に収まる大きさに抑えてある。以前は種類名が大きく、末尾の
+     「の日です」が3行目に落ちてパネル下端で見切れていた */
+  .trash-alert .big{
+    font-size:clamp(1rem,1.8vw,1.28rem);font-weight:800;line-height:1.3;
+    display:flex;flex-wrap:wrap;justify-content:center;align-items:baseline;column-gap:.3em;
+  }
+  .trash-alert .big .ta-part{white-space:nowrap}
+  /* 種類名の塊（.seg）も .big の直下に並べ、「今日は」「の日です」と
+     同じ流れの中で折り返す。以前は種類名全体を .type の inline-flex に
+     入れ子にしていたため、その塊が帯の幅に収まらず下へはみ出し、
+     末尾の「ペットボトル」がパネルの overflow:hidden で見切れていた */
+  .trash-alert .big .seg{white-space:nowrap;font-size:1.12em;font-weight:900;letter-spacing:.01em}
+  .trash-panel.allday .trash-alert{display:block}
+  .trash-panel.allday .trash-row{padding:4px 0}
+
+  /* ===== 近づいているもの ===== */
+  .upcoming{flex:0 0 auto}
+  .up-list{display:flex;gap:10px;flex-wrap:wrap}
+  .up-item{
+    display:flex;align-items:center;gap:12px;background:var(--panel);border:1px solid var(--line);
+    border-radius:12px;padding:8px 14px;min-width:0;flex:1 1 300px;
+  }
+  .up-date{text-align:center;flex:0 0 auto;line-height:1.1}
+  .up-date .md{font-size:1.35rem;font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .up-date .dow{font-size:.85rem;color:var(--muted);font-weight:700}
+  .up-main{flex:1 1 auto;min-width:0;overflow:hidden}
+  .up-title{font-size:1rem;font-weight:800;line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;word-break:keep-all}
+  .up-kind{font-size:.82rem;color:var(--muted);font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .up-count{
+    margin-left:auto;flex:0 0 auto;background:rgba(245,197,66,.16);color:var(--accent);
+    border:1px solid rgba(245,197,66,.45);font-weight:900;border-radius:999px;padding:6px 12px;
+    font-size:1rem;white-space:nowrap;font-variant-numeric:tabular-nums;
+  }
+  .up-count.today{background:var(--accent);color:#1a1400}
+  .up-item.water .up-count{background:rgba(76,195,255,.12);color:#a9dcff;border-color:rgba(76,195,255,.4)}
+  .up-empty{color:var(--muted);font-weight:700;padding:4px 2px}
+
+  /* ===== ニュースティッカー ===== */
+  .ticker{
+    min-width:0;
+    margin:0 -16px;
+    background:#050e1d;border-top:1px solid var(--line);
+    display:flex;align-items:center;gap:12px;padding:0 16px;height:44px;min-height:44px;overflow:hidden;
+  }
+  .ticker .src{flex:0 0 auto;font-size:.8rem;font-weight:800;color:var(--bg);background:var(--accent2);border-radius:6px;padding:3px 8px;white-space:nowrap}
+  .ticker .headline{
+    font-size:.98rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    transition:opacity .45s ease;flex:1;min-width:0;
+  }
+  .ticker .headline.fade{opacity:0}
+  .ticker .headline.err{color:var(--muted2);font-size:.86rem;font-weight:600}
+
+  /* 縦画面 */
+  @media (orientation: portrait){
+    .dash{padding:10px 12px 0;gap:10px;grid-template-rows:auto minmax(0,1fr) auto 44px}
+    .clock-zone{column-gap:12px;padding:2px 6px 0}
+    .time-hm{font-size:min(19vh,15vw)}
+    .time-sec{font-size:min(6vh,5vw)}
+    .date-md{font-size:clamp(1.5rem,6vw,2.4rem)}
+    .date-year{font-size:clamp(.9rem,3.6vw,1.2rem)}
+    .middle{grid-template-columns:1fr;gap:10px}
+    .wx-top{grid-template-columns:auto minmax(0,1fr) minmax(132px,164px);column-gap:12px}
+    .wx-temp{font-size:clamp(3rem,13vw,4rem)}
+    .wx-icon{width:68px;height:68px}
+    .wx-desc{font-size:1.45rem}
+    .wx-sub{font-size:1rem}
+    .wx-rain-note{font-size:1.12rem;white-space:normal}
+    .wx-tile{padding:4px 10px;min-height:40px}
+    .wx-tile .tv{font-size:1.5rem}
+    .trash-names{font-size:1.25rem}
+    .ticker{margin:0 -12px}
+  }
+  @media (max-height:560px){
+    .dash{grid-template-rows:minmax(0,36fr) minmax(0,50fr) auto 44px}
+    .time-hm{font-size:min(29vh,20vw)}
+    .time-sec{font-size:min(9vh,6vw)}
+    .trash-row{padding:4px 0}
+    .trash-names{font-size:1.15rem}
+    .trash-alert{margin:6px 2px 2px;padding:7px 10px}
+    .trash-alert .big{font-size:1rem}
+    .date-md{font-size:clamp(1.4rem,6vh,2.2rem)}
+    .date-year{font-size:clamp(.85rem,3vh,1.1rem)}
+    .wx-icon{width:56px;height:56px}
+    .wx-desc{font-size:1.3rem}
+    .wx-temp{font-size:3.6rem}
+    .wx-sub{margin-top:4px;font-size:1rem}
+    .wx-rain-note{font-size:1.05rem}
+    .wx-tile{padding:3px 11px;min-height:36px}
+    .wx-tile .tl{font-size:.98rem}
+    .wx-tile .tv{font-size:1.45rem}
+    .hour .ic{width:19px;height:19px}
+  }
+</style>
+</head>
+<body>
+<div class="dash">
+
+  <!-- 時計 -->
+  <section class="clock-zone" aria-label="時計">
+    <div class="battery" id="battery" aria-hidden="true">
+      <svg class="batt-bolt" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4.5 13.5H11L9.8 22 19 10h-6.5L13 2z"/></svg>
+      <div class="batt-shell"><div class="batt-fill" id="battFill" style="width:0%"></div></div>
+      <span class="batt-label">充電中</span>
+    </div>
+    <div class="date-col" id="dateCol">
+      <div class="date-year" id="dateYear">----年</div>
+      <div class="date-md" id="dateMd">—月—日</div>
+      <div class="mini-cal" id="miniCal" aria-hidden="true"></div>
+    </div>
+    <div class="time-line"><span class="time-hm" id="timeHm">--:--</span><span class="time-sec" id="timeSec">--</span></div>
+  </section>
+
+  <!-- 中段 -->
+  <div class="middle">
+    <section class="panel wx-panel" aria-label="天気">
+      <h2>天気 <span class="place">大阪市</span></h2>
+      <div id="wxBody"><div class="wx-status">天気を取得中です…</div></div>
+      <div class="hourly" id="hourly" aria-label="時間帯予報"></div>
+    </section>
+
+    <section class="panel trash-panel" id="trashPanel" aria-label="ごみの日">
+      <h2>ごみの日</h2>
+      <div class="trash-row today">
+        <div class="trash-when">今日</div>
+        <div><div class="trash-names" id="trashToday">—</div><div class="trash-sub" id="trashTodayDate"></div></div>
+      </div>
+      <div class="trash-row tomorrow">
+        <div class="trash-when">明日</div>
+        <div><div class="trash-names" id="trashTomorrow">—</div><div class="trash-sub" id="trashTomorrowDate"></div></div>
+      </div>
+      <div class="trash-alert" id="trashAlert">
+        <div class="big" id="trashAlertBig"></div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 近づいているもの -->
+  <section class="upcoming" aria-label="近づいているもの">
+    <div class="up-list" id="upList"></div>
+  </section>
+
+  <!-- ニュース -->
+  <footer class="ticker" aria-label="ニュース">
+    <span class="src">Googleニュース</span>
+    <div class="headline" id="tickerHeadline">ニュースを取得中です…</div>
+  </footer>
+</div>
+
+<script>
+/* ============================================================
+   データ定義 ― 「近づいているもの」は Googleスプレッドシート
+   「ダッシュボード用データ」を参照します（読み込み時＋30分ごと）。
+   取得に失敗した場合は下記の埋め込みデータ（フォールバック）で
+   表示を継続します。
+   ============================================================ */
+
+// フォールバック用：保育所行事などの予定（日付は "YYYY-MM-DD" 形式）
+var FAMILY_EVENTS = [
+  { date: "2026-12-02", kind: "保育所行事", title: "みんなであそぼうパート２" }
+];
+
+// フォールバック用：プレミアムウォーターの定期配送
+// （4週に1回・日曜日・午前中・1セット）
+// 基準日 2026-12-06 から28日周期で次回お届け日を自動計算します。
+var PREMIUM_WATER = { baseDate: "2026-12-06", cycleDays: 28, timeSlot: "午前中" };
+
+// スプレッドシートから取得できた場合の実データ（未取得時は null ＝ 埋め込みを使用）
+var sheetEvents = null;
+var sheetWater = null;
+function activeEvents(){ return sheetEvents || FAMILY_EVENTS; }
+function activeWater(){ return sheetWater || PREMIUM_WATER; }
+
+// ごみ収集ルール（曜日番号：0=日 1=月 2=火 3=水 4=木 5=金 6=土）
+var TRASH_RULES = [
+  { name: "可燃ごみ", days: [3, 6] },   // 水曜日・土曜日
+  { name: "段ボール・缶・ビン・ペットボトル", days: [4] },      // 木曜日
+  { name: "プラごみ", days: [1] }       // 月曜日
+];
+
+/* ============================================================
+   時計
+   ============================================================ */
+var DOW = ["日","月","火","水","木","金","土"];
+function pad(n){ return (n<10?"0":"")+n; }
+
+function tickClock(){
+  var now = new Date();
+  var dow = now.getDay();
+  var dowCls = dow===0 ? "dow-sun" : (dow===6 ? "dow-sat" : "");
+  document.getElementById("dateYear").textContent = now.getFullYear() + "年";
+  document.getElementById("dateMd").innerHTML = (now.getMonth()+1) + "月" + now.getDate() + "日" +
+    '<span class="dow-inline">（<span class="' + dowCls + '">' + DOW[dow] + "</span>）</span>";
+  document.getElementById("timeHm").innerHTML =
+    pad(now.getHours()) + '<span class="time-colon">:</span>' + pad(now.getMinutes());
+  document.getElementById("timeSec").textContent = pad(now.getSeconds());
+  renderCalendar(now);
+  renderTrash(now);
+}
+
+/* 日本の祝日（振替休日・国民の休日を含む）2026〜2027年分を埋め込み。
+   ファイル単体で動作させるため外部取得はしない。 */
+var JP_HOLIDAYS = {
+  "2026-01-01":1,"2026-01-12":1,"2026-02-11":1,"2026-02-23":1,"2026-03-20":1,
+  "2026-04-29":1,"2026-05-03":1,"2026-05-04":1,"2026-05-05":1,"2026-05-06":1,
+  "2026-07-20":1,"2026-08-11":1,"2026-09-21":1,"2026-09-22":1,"2026-09-23":1,
+  "2026-10-12":1,"2026-11-03":1,"2026-11-23":1,
+  "2027-01-01":1,"2027-01-11":1,"2027-02-11":1,"2027-02-23":1,"2027-03-20":1,
+  "2027-04-29":1,"2027-05-03":1,"2027-05-04":1,"2027-05-05":1,
+  "2027-07-19":1,"2027-08-11":1,"2027-09-20":1,"2027-09-23":1,
+  "2027-10-11":1,"2027-11-03":1,"2027-11-23":1
+};
+function isJpHoliday(y, m0, d){
+  var k = y + "-" + pad(m0 + 1) + "-" + pad(d);
+  return !!JP_HOLIDAYS[k];
+}
+/* ミニカレンダー（当月分。月が変わったときだけ描き直す。ごみの日の点などの印は付けない） */
+var lastCalKey = "";
+function renderCalendar(now){
+  var key = now.getFullYear() + "-" + now.getMonth();
+  if (key === lastCalKey) return;
+  lastCalKey = key;
+  var y = now.getFullYear(), m = now.getMonth(), today = now.getDate();
+  var firstDow = new Date(y, m, 1).getDay();
+  var daysInMonth = new Date(y, m + 1, 0).getDate();
+  // 月曜始まり：列の並びは 月・火・水・木・金・土・日（末尾の日曜が赤、土曜が青）
+  var order = [1, 2, 3, 4, 5, 6, 0];
+  var html = '<div class="mc-row mc-head">';
+  for (var i = 0; i < 7; i++) {
+    var hd = order[i];
+    html += '<div class="mc-h' + (hd === 0 ? " sun" : (hd === 6 ? " sat" : "")) + '">' + DOW[hd] + "</div>";
+  }
+  html += "</div>";
+  var leadBlanks = (firstDow + 6) % 7; // 月曜列を0としたときの1日の位置
+  var cells = [];
+  for (var b = 0; b < leadBlanks; b++) cells.push('<div class="mc-d"></div>');
+  for (var d = 1; d <= daysInMonth; d++) {
+    var dow = (firstDow + d - 1) % 7;
+    var hol = isJpHoliday(y, m, d);
+    var cls = "mc-d" + (hol ? " holiday" : (dow === 0 ? " sun" : (dow === 6 ? " sat" : ""))) + (d === today ? " today" : "");
+    cells.push('<div class="' + cls + '"><span>' + d + "</span></div>");
+  }
+  while (cells.length % 7 !== 0) cells.push('<div class="mc-d"></div>');
+  for (var r = 0; r < cells.length; r += 7) {
+    html += '<div class="mc-row">' + cells.slice(r, r + 7).join("") + "</div>";
+  }
+  document.getElementById("miniCal").innerHTML = html;
+  scheduleSizeTodayCircle();
+}
+/* 今日の黄色い丸：行高さ内に収める制約では直径約25pxが上限だったため、
+   行の上下余白へ少しはみ出す形で大きくする。幅はセル幅の95%を上限にし
+   （左右の隣には触れない）、高さ方向は行高の約138%まで許容する。
+   上下のはみ出し量は (d-h)/2 で、隣の数字（上下の行中心間隔=h、数字の
+   半分の高さ約0.35em）には届かない範囲に収まる。中数字は .78em に
+   小さくして丸の中に余裕を持って収める。実測方式は従来通り。 */
+function sizeTodayCircle(){
+  var cal = document.getElementById("miniCal");
+  if (!cal) return;
+  var cell = cal.querySelector(".mc-d.today") || cal.querySelector(".mc-row:not(.mc-head) .mc-d");
+  if (!cell) return;
+  var w = cell.clientWidth, h = cell.clientHeight;
+  if (!w || !h) return;
+  var byWidth = w * 0.95;
+  var byHeight = h * 1.38;
+  var d = Math.max(20, Math.floor(Math.min(byWidth, byHeight)));
+  cal.style.setProperty("--today-d", d + "px");
+}
+function scheduleSizeTodayCircle(){
+  sizeTodayCircle();
+  if (window.requestAnimationFrame) {
+    requestAnimationFrame(function(){ requestAnimationFrame(sizeTodayCircle); });
+  }
+  setTimeout(sizeTodayCircle, 150);
+}
+window.addEventListener("resize", scheduleSizeTodayCircle);
+window.addEventListener("orientationchange", function(){ setTimeout(scheduleSizeTodayCircle, 60); });
+function scheduleClock(){
+  // 秒の切り替わり（毎秒ちょうど）に合わせて更新し、表示が最大1秒遅れるのを防ぐ。
+  // 15msの余裕は、タイマーがわずかに早く発火して同じ秒を二度描くのを避けるため。
+  var delay = 1000 - (Date.now() % 1000) + 15;
+  setTimeout(function(){ tickClock(); scheduleClock(); }, delay);
+}
+
+/* ============================================================
+   バッテリー（Fully Kiosk → navigator.getBattery の順。取れなければ非表示）
+   ============================================================ */
+var battEl = document.getElementById("battery");
+var battFill = document.getElementById("battFill");
+function showBattery(levelPct, charging){
+  if (levelPct == null || isNaN(levelPct)) { battEl.classList.remove("show"); return; }
+  levelPct = Math.max(0, Math.min(100, levelPct));
+  battFill.style.width = levelPct + "%";
+  battFill.style.background = levelPct <= 20 ? "var(--red)" : (levelPct <= 50 ? "var(--amber)" : "var(--green)");
+  battEl.classList.toggle("charging", !!charging);
+  battEl.classList.add("show");
+}
+function pollFullyBattery(){
+  try {
+    if (window.fully && typeof fully.getBatteryLevel === "function") {
+      var lv = fully.getBatteryLevel();
+      var ch = false;
+      try { ch = (typeof fully.isPlugged === "function") ? !!fully.isPlugged() : false; } catch(e){}
+      if (lv != null && lv >= 0) { showBattery(lv, ch); return true; }
+    }
+  } catch(e){}
+  return false;
+}
+if (!pollFullyBattery() && navigator.getBattery) {
+  navigator.getBattery().then(function(b){
+    function upd(){ showBattery(Math.round(b.level*100), b.charging); }
+    upd();
+    b.addEventListener("levelchange", upd);
+    b.addEventListener("chargingchange", upd);
+  }).catch(function(){ /* 取れない場合はバーを出さない */ });
+}
+setInterval(pollFullyBattery, 30000);
+
+/* ============================================================
+   ごみの日
+   ============================================================ */
+function trashFor(date){
+  // 年末年始の例外：大阪市は毎年1月1日〜1月3日がごみ収集のお休み。
+  // 曜日が収集日に当たっても（例：2027年1月2日（土）の可燃ごみ）
+  // 収集なしとして扱い、今日／明日表示と黄色い帯の両方に出さない。
+  if (date.getMonth() === 0 && date.getDate() >= 1 && date.getDate() <= 3) return [];
+  var d = date.getDay(), out = [];
+  for (var i=0;i<TRASH_RULES.length;i++) if (TRASH_RULES[i].days.indexOf(d) >= 0) out.push(TRASH_RULES[i].name);
+  return out;
+}
+function fmtDate(d){ return (d.getMonth()+1) + "月" + d.getDate() + "日（" + DOW[d.getDay()] + "）"; }
+function trashHTML(list){
+  if (!list.length) return '<span class="none">収集なし</span>';
+  // 「・」で分割した塊ごとに span 化し、折り返しが区切り位置でだけ起こるようにする
+  var segs = [];
+  list.forEach(function(name){
+    name.split("・").forEach(function(s){ if (s) segs.push(s); });
+  });
+  return segs.map(function(s, i){
+    return '<span class="tseg">' + s + (i < segs.length - 1 ? "・" : "") + '</span>';
+  }).join("");
+}
+var lastTrashKey = "";
+function renderTrash(now){
+  var key = now.getFullYear()+"-"+now.getMonth()+"-"+now.getDate();
+  if (key === lastTrashKey) return;
+  lastTrashKey = key;
+  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  var tomorrow = new Date(today.getTime() + 86400000);
+  var tList = trashFor(today), tmList = trashFor(tomorrow);
+  document.getElementById("trashToday").innerHTML = trashHTML(tList);
+  document.getElementById("trashTomorrow").innerHTML = trashHTML(tmList);
+  document.getElementById("trashTodayDate").textContent = fmtDate(today);
+  document.getElementById("trashTomorrowDate").textContent = fmtDate(tomorrow);
+  // 黄色い帯は当日中ずっと表示する（以前は15時までだったが、仕事から
+  // 帰った後でも確認できるよう終日表示に変更した。日付が変われば
+  // renderTrash が新しい日付で描き直すため、帯は自動で切り替わる）
+  var panel = document.getElementById("trashPanel");
+  panel.classList.toggle("allday", tList.length > 0);
+  if (tList.length) {
+    // 帯の中では「・」の区切りごとに塊を作り、改行がその境目でだけ起こるようにする
+    var segs = [];
+    tList.forEach(function(name){
+      name.split("・").forEach(function(s){ if (s) segs.push(s); });
+    });
+    var typeHtml = segs.map(function(s, i){
+      return '<span class="seg">' + s + (i < segs.length - 1 ? "・" : "") + '</span>';
+    }).join("");
+    document.getElementById("trashAlertBig").innerHTML =
+      '<span class="ta-part">今日は</span>' + typeHtml + '<span class="ta-part">の日です</span>';
+  }
+}
+
+/* ============================================================
+   近づいているもの
+   ============================================================ */
+function parseDate(s){
+  var p = s.split("-"); return new Date(+p[0], +p[1]-1, +p[2]);
+}
+function daysUntil(dateStr, now){
+  var t = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  return Math.round((parseDate(dateStr) - t) / 86400000);
+}
+function formatDateStr(d){
+  return d.getFullYear() + "-" + pad(d.getMonth()+1) + "-" + pad(d.getDate());
+}
+// 基準日から周期で次回お届け日を求める（当日がお届け日ならその日が次回）
+function nextWaterDate(now){
+  var w = activeWater();
+  var base = parseDate(w.baseDate);
+  var today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  var diff = Math.round((today - base) / 86400000);
+  var cycles = Math.ceil(diff / w.cycleDays);
+  return new Date(base.getTime() + cycles * w.cycleDays * 86400000);
+}
+// シート由来の文字列を HTML に埋め込む前のエスケープ
+function escHtml(s){
+  return String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function renderUpcoming(){
+  var now = new Date();
+  var items = [];
+  activeEvents().slice().sort(function(a,b){ return a.date < b.date ? -1 : 1; }).forEach(function(ev){
+    var d = daysUntil(ev.date, now);
+    if (d < 0) return; // 過ぎた行事は出さない
+    items.push({ date: ev.date, kind: ev.kind, title: ev.title, days: d, water:false });
+  });
+  var w = activeWater();
+  var waterNext = nextWaterDate(now);
+  var waterDateStr = formatDateStr(waterNext);
+  var wd = daysUntil(waterDateStr, now);
+  items.push({ date: waterDateStr, kind: "プレミアムウォーター", title: "次回お届け日 " + (waterNext.getMonth()+1) + "月" + waterNext.getDate() + "日（" + DOW[waterNext.getDay()] + "）" + w.timeSlot, days: wd, water:true });
+  items.sort(function(a,b){ return a.date < b.date ? -1 : 1; });
+  var html = "";
+  items.forEach(function(it, idx){
+    var dt = parseDate(it.date);
+    var count = it.days === 0 ? "今日" : (it.days === 1 ? "明日" : "あと" + it.days + "日");
+    html += '<div class="up-item' + (it.water ? " water" : "") + '">' +
+      '<div class="up-date"><div class="md">' + (dt.getMonth()+1) + "/" + dt.getDate() + '</div>' +
+      '<div class="dow">（' + DOW[dt.getDay()] + '）</div></div>' +
+      '<div class="up-main"><div class="up-kind">' + escHtml(it.kind) + '</div>' +
+      '<div class="up-title" title="' + escHtml(it.title) + '">' + escHtml(it.title) + '</div></div>' +
+      '<div class="up-count' + (it.days===0 ? " today" : "") + '">' + count + '</div></div>';
+  });
+  document.getElementById("upList").innerHTML = html || '<div class="up-empty">近づいている予定はありません</div>';
+}
+renderUpcoming();
+setInterval(renderUpcoming, 60000);
+
+/* ============================================================
+   Googleスプレッドシート参照（gviz JSON）
+   レスポンスは google.visualization.Query.setResponse({...})
+   形式のテキストなので、括弧内の JSON を抽出してパースする。
+   fetch が使えない環境向けに <script> 読み込み
+   （responseHandler）も予備経路として用意する。
+   どちらの取得も失敗した場合は埋め込みデータのまま表示を続ける。
+   ============================================================ */
+var SHEET_ID = "1XNKO_TX5xoKsBgr5ssUmEIgV9T65Ylp2B0Spo05ZwEY";
+var SHEET_BASE = "https://docs.google.com/spreadsheets/d/" + SHEET_ID + "/gviz/tq";
+
+function fetchTextWithTimeout(url, timeoutMs){
+  return new Promise(function(resolve, reject){
+    var done = false;
+    var timer = setTimeout(function(){ if (!done) { done = true; reject(new Error("timeout")); } }, timeoutMs || 15000);
+    fetch(url).then(function(r){
+      if (!r.ok) throw new Error("http " + r.status);
+      return r.text();
+    }).then(function(t){
+      if (!done) { done = true; clearTimeout(timer); resolve(t); }
+    }).catch(function(e){
+      if (!done) { done = true; clearTimeout(timer); reject(e); }
+    });
+  });
+}
+function parseGvizText(text){
+  var start = text.indexOf("(");
+  var end = text.lastIndexOf(")");
+  if (start < 0 || end <= start) throw new Error("gviz shape");
+  var obj = JSON.parse(text.substring(start + 1, end));
+  if (!obj || obj.status !== "ok" || !obj.table) throw new Error("gviz status");
+  return obj;
+}
+var gvizSeq = 0;
+function gvizViaScript(sheetName, timeoutMs){
+  return new Promise(function(resolve, reject){
+    var cbName = "__dashGviz" + (++gvizSeq);
+    var script = document.createElement("script");
+    var done = false;
+    var timer = setTimeout(function(){ finish(new Error("gviz script timeout")); }, timeoutMs || 15000);
+    function finish(err, data){
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try { delete window[cbName]; } catch(e){ window[cbName] = undefined; }
+      if (script.parentNode) script.parentNode.removeChild(script);
+      if (err) reject(err); else resolve(data);
+    }
+    window[cbName] = function(resp){
+      if (!resp || resp.status !== "ok" || !resp.table) { finish(new Error("gviz status")); return; }
+      finish(null, resp);
+    };
+    script.onerror = function(){ finish(new Error("gviz script error")); };
+    script.src = SHEET_BASE + "?tqx=" + encodeURIComponent("out:json;responseHandler:" + cbName) +
+      "&sheet=" + encodeURIComponent(sheetName);
+    document.head.appendChild(script);
+  });
+}
+function fetchGviz(sheetName){
+  var url = SHEET_BASE + "?tqx=out:json&sheet=" + encodeURIComponent(sheetName);
+  return fetchTextWithTimeout(url, 15000).then(parseGvizText)
+    .catch(function(){ return gvizViaScript(sheetName, 15000); });
+}
+function gvizCell(row, idx){
+  if (!row || !row.c || !row.c[idx]) return "";
+  var c = row.c[idx];
+  if (c.v != null) return String(c.v);
+  if (c.f != null) return String(c.f);
+  return "";
+}
+// セルの日付表記を "YYYY-MM-DD" にそろえる（gviz の Date(y,m,d) 形式にも対応）
+function normalizeSheetDate(s){
+  s = String(s || "").replace(/^\s+|\s+$/g, "");
+  var dm = s.match(/^Date\((\d+),(\d+),(\d+)/);
+  if (dm) return dm[1] + "-" + pad(+dm[2] + 1) + "-" + pad(+dm[3]);
+  var m = s.match(/^(\d{4})[-\/](\d{1,2})[-\/](\d{1,2})/);
+  if (m) return m[1] + "-" + pad(+m[2]) + "-" + pad(+m[3]);
+  return "";
+}
+function applySheetEvents(obj){
+  var rows = (obj.table && obj.table.rows) || [];
+  var out = [];
+  rows.forEach(function(row){
+    var date = normalizeSheetDate(gvizCell(row, 0));
+    if (!date) return; // ヘッダー行（「日付」）や空行は読み飛ばす
+    var title = gvizCell(row, 2).replace(/^\s+|\s+$/g, "");
+    if (!title) return;
+    out.push({
+      date: date,
+      kind: gvizCell(row, 1).replace(/^\s+|\s+$/g, ""),
+      title: title,
+      detail: gvizCell(row, 3).replace(/^\s+|\s+$/g, "")
+    });
+  });
+  // 1件も読み取れなければ取得失敗扱いにし、埋め込み表示を維持する
+  if (!out.length) throw new Error("no events");
+  sheetEvents = out;
+}
+function applySheetSettings(obj){
+  var rows = (obj.table && obj.table.rows) || [];
+  var map = {};
+  rows.forEach(function(row){
+    var k = gvizCell(row, 0).replace(/^\s+|\s+$/g, "");
+    var v = gvizCell(row, 1).replace(/^\s+|\s+$/g, "");
+    if (k && k !== "キー") map[k] = v;
+  });
+  var w = { baseDate: PREMIUM_WATER.baseDate, cycleDays: PREMIUM_WATER.cycleDays, timeSlot: PREMIUM_WATER.timeSlot };
+  var bd = normalizeSheetDate(map["premium_base_date"]);
+  if (bd) w.baseDate = bd;
+  var cd = parseInt(map["premium_cycle_days"], 10);
+  if (!isNaN(cd) && cd > 0) w.cycleDays = cd;
+  if (map["premium_time_slot"]) w.timeSlot = map["premium_time_slot"];
+  sheetWater = w;
+}
+function loadSheetData(){
+  fetchGviz("近づいているもの").then(function(obj){
+    try { applySheetEvents(obj); renderUpcoming(); } catch(e){ /* 埋め込み表示を継続 */ }
+  }).catch(function(){ /* 取得失敗時は埋め込み表示を継続 */ });
+  fetchGviz("設定").then(function(obj){
+    try { applySheetSettings(obj); renderUpcoming(); } catch(e){ /* 埋め込み表示を継続 */ }
+  }).catch(function(){ /* 取得失敗時は埋め込み表示を継続 */ });
+}
+loadSheetData();
+setInterval(loadSheetData, 30*60*1000);
+
+/* ============================================================
+   外部データ取得の共通処理
+   リンク方式（公開URL）では、表示側の仕組みや通信状況によって
+   fetch が弾かれて天気・ニュースが取得できないことがあるため、
+   取得方法を切り替えながら取得できるまで再試行する。
+   ・fetchJsonWithTimeout：タイムアウト付き fetch
+   ・jsonp：<script> 読み込みによる取得（fetch とは別経路。対応APIのみ）
+   ============================================================ */
+function fetchJsonWithTimeout(url, timeoutMs){
+  return new Promise(function(resolve, reject){
+    var done = false;
+    var timer = setTimeout(function(){ if (!done) { done = true; reject(new Error("timeout")); } }, timeoutMs || 12000);
+    fetch(url).then(function(r){
+      if (!r.ok) throw new Error("http " + r.status);
+      return r.json();
+    }).then(function(j){
+      if (!done) { done = true; clearTimeout(timer); resolve(j); }
+    }).catch(function(e){
+      if (!done) { done = true; clearTimeout(timer); reject(e); }
+    });
+  });
+}
+var jsonpSeq = 0;
+function jsonp(url, timeoutMs){
+  return new Promise(function(resolve, reject){
+    var cbName = "__dashJsonp" + (++jsonpSeq);
+    var script = document.createElement("script");
+    var done = false;
+    var timer = setTimeout(function(){ finish(new Error("jsonp timeout")); }, timeoutMs || 12000);
+    function finish(err, data){
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try { delete window[cbName]; } catch(e){ window[cbName] = undefined; }
+      if (script.parentNode) script.parentNode.removeChild(script);
+      if (err) reject(err); else resolve(data);
+    }
+    window[cbName] = function(data){ finish(null, data); };
+    script.onerror = function(){ finish(new Error("jsonp load error")); };
+    script.src = url + (url.indexOf("?") >= 0 ? "&" : "?") + "callback=" + cbName;
+    document.head.appendChild(script);
+  });
+}
+
+/* ============================================================
+   天気（Open-Meteo / 大阪市）
+   ============================================================ */
+function wxIcon(code, isDay){
+  var sun = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4" fill="currentColor" stroke="none"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>';
+  var moon = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 14.5A8.5 8.5 0 1 1 9.5 4 7 7 0 0 0 20 14.5z"/></svg>';
+  var cloud = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 18h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 8.6 4.5 4.5 0 0 0 7 18z"/></svg>';
+  var cloudSun = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="8" cy="8" r="3" fill="currentColor" stroke="none"/><path d="M8 2v1.5M2 8h1.5M4 4l1 1"/><path d="M10 20h8a3.5 3.5 0 0 0 .5-6.95A5.5 5.5 0 0 0 7.8 11 4 4 0 0 0 10 20z" fill="currentColor" stroke="none"/></svg>';
+  var rain = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 14h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 5.6 4.5 4.5 0 0 0 7 14z" fill="currentColor" stroke="none"/><path d="M8 17l-1 3M12.5 17l-1 3M17 17l-1 3" stroke="#5db2ff"/></svg>';
+  var snow = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 13h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 4.6 4.5 4.5 0 0 0 7 13z" fill="currentColor" stroke="none"/><path d="M8 17h.01M12 19h.01M16 17h.01M10 21h.01M14 21h.01" stroke-width="3"/></svg>';
+  var thunder = '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 13h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 4.6 4.5 4.5 0 0 0 7 13z"/><path d="M12.5 12 9 17h2.5L10 22l4.5-6H12l1.5-4z" fill="#f5c542"/></svg>';
+  var fog = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M7 11h10a4 4 0 0 0 .6-7.96A6 6 0 0 0 6.2 2.6 4.5 4.5 0 0 0 7 11z" fill="currentColor" stroke="none"/><path d="M5 15h14M7 19h10M9 22h6"/></svg>';
+  if (code === 0) return isDay ? sun : moon;
+  if (code === 1 || code === 2) return isDay ? cloudSun : cloud;
+  if (code === 3) return cloud;
+  if (code === 45 || code === 48) return fog;
+  if (code >= 71 && code <= 77 || code === 85 || code === 86) return snow;
+  if (code === 95 || code === 96 || code === 99) return thunder;
+  if (code >= 51) return rain;
+  return cloud;
+}
+function wxText(code){
+  var m = {0:"晴れ",1:"晴れ",2:"晴れ時々くもり",3:"くもり",45:"霧",48:"霧",51:"小雨",53:"小雨",55:"小雨",56:"雨",57:"雨",61:"雨",63:"雨",65:"強い雨",66:"雨",67:"雨",71:"雪",73:"雪",75:"雪",77:"雪",80:"にわか雨",81:"にわか雨",82:"強いにわか雨",85:"雪",86:"雪",95:"雷雨",96:"雷雨",99:"雷雨"};
+  return m[code] || "くもり";
+}
+function isRainCode(code){ return (code>=51 && code<=67) || (code>=80 && code<=82) || code>=95; }
+
+// 代替天気API（wttr.in）の天気コード（WWO）を Open-Meteo のコードへ読み替える
+function wwoToOm(code){
+  var m = {113:0,116:2,119:3,122:3,143:45,248:48,260:48,
+    176:51,263:51,266:53,281:56,284:56,
+    293:61,296:61,299:63,302:63,305:65,308:65,311:66,314:67,317:66,
+    353:80,356:81,359:82,
+    179:71,182:66,185:66,227:71,230:75,320:71,323:71,326:73,329:73,332:75,335:75,338:75,350:77,362:66,365:66,374:77,377:77,
+    200:95,386:95,389:95,392:95,395:95};
+  return (code in m) ? m[code] : 3;
+}
+// wttr.in の応答を、描画側が使う Open-Meteo 形式へ変換する（時間帯予報は3時間ごと）
+function wttrToOpenMeteo(j){
+  if (!j || !j.current_condition || !j.current_condition.length || !j.weather || !j.weather.length) throw new Error("wttr shape");
+  var cc = j.current_condition[0];
+  var nowH = new Date().getHours();
+  var times = [], temps = [], probs = [], codes = [], maxPop = null;
+  j.weather.forEach(function(day, dayIdx){
+    var dp = day.date.split("-");
+    (day.hourly || []).forEach(function(h){
+      var hh = Math.floor(parseInt(h.time, 10) / 100);
+      times.push(dp[0] + "-" + dp[1] + "-" + dp[2] + "T" + pad(hh) + ":00");
+      temps.push(parseFloat(h.tempC));
+      var cr = (h.chanceofrain === undefined || h.chanceofrain === "") ? null : parseInt(h.chanceofrain, 10);
+      probs.push(cr);
+      // 1日の降水確率は「今日（先頭の日）」の中での最大値にする
+      if (dayIdx === 0 && cr != null && (maxPop === null || cr > maxPop)) maxPop = cr;
+      codes.push(wwoToOm(parseInt(h.weatherCode, 10)));
+    });
+  });
+  return {
+    current: {
+      temperature_2m: parseFloat(cc.temp_C),
+      apparent_temperature: parseFloat(cc.FeelsLikeC),
+      weather_code: wwoToOm(parseInt(cc.weatherCode, 10)),
+      wind_speed_10m: Math.round(parseFloat(cc.windspeedKmph) / 3.6),
+      is_day: (nowH >= 6 && nowH < 18) ? 1 : 0
+    },
+    hourly: { time: times, temperature_2m: temps, precipitation_probability: probs, weather_code: codes },
+    daily: {
+      temperature_2m_max: [parseFloat(j.weather[0].maxtempC)],
+      temperature_2m_min: [parseFloat(j.weather[0].mintempC)],
+      precipitation_probability_max: [maxPop]
+    }
+  };
+}
+
+/* 時間帯予報のタイルは通常時は透明（塗り・枠線なし）にし、
+   雨の時間だけ明るい青で塗り、現在時刻は黄色い枠で囲う。
+   再描画を促す仕掛け（opacity切替やタイルごとのレイヤー化）は置かない。
+   実機の古いWebViewでは、そうした合成レイヤーがかえって塗りの抜けを
+   招いていた。 */
+
+var wxRetryTimer = null;
+function loadWeather(){
+  var url = "https://api.open-meteo.com/v1/forecast?latitude=34.6937&longitude=135.5023" +
+    "&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day" +
+    "&hourly=temperature_2m,precipitation_probability,weather_code" +
+    "&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max" +
+    "&timezone=Asia%2FTokyo&forecast_days=2";
+  // Open-Meteo へ直接取得できなければ、代替API（wttr.in）へ切り替える
+  fetchJsonWithTimeout(url, 12000)
+    .catch(function(){ return fetchJsonWithTimeout("https://wttr.in/Osaka?format=j1", 15000).then(wttrToOpenMeteo); })
+    .then(function(data){
+    var c = data.current, d = data.daily;
+    // 降水確率タイルは最高・最低と同じ「今日1日のまとめ」として、
+    // 今日1日の最大値を表示する（以前は今の時間帯の値だったため、
+    // 夕方から雨でも朝は0%と出て分かりにくかった）。
+    // 日別最大値が取れない場合は、今日の時間帯予報から最大値を求める。
+    var dailyPop = (d && d.precipitation_probability_max && d.precipitation_probability_max[0] != null)
+      ? d.precipitation_probability_max[0] : null;
+    if (dailyPop == null && data.hourly && data.hourly.time && data.hourly.precipitation_probability) {
+      var todayDate = new Date().getDate();
+      for (var i=0;i<data.hourly.time.length;i++){
+        var t = new Date(data.hourly.time[i]);
+        var p = data.hourly.precipitation_probability[i];
+        if (t.getDate() === todayDate && p != null && (dailyPop === null || p > dailyPop)) dailyPop = p;
+      }
+    }
+    var popVal = dailyPop != null ? Math.round(dailyPop) + '<small>%</small>' : '—';
+    var html =
+      '<div class="wx-top">' +
+      '<div class="wx-left"><div class="wx-icon">' + wxIcon(c.weather_code, c.is_day===1) + '</div>' +
+      '<div class="wx-desc">' + wxText(c.weather_code) + '</div></div>' +
+      '<div class="wx-center"><div class="wx-temp">' + Math.round(c.temperature_2m) + '<small>℃</small></div>' +
+      '<div class="wx-sub"><span class="wx-seg">体感 <b>' + Math.round(c.apparent_temperature) + '℃</b></span><span class="wx-seg">風速 <b>' + Math.round(c.wind_speed_10m) + ' m/s</b></span></div></div>' +
+      '<div class="wx-tiles">' +
+      '<div class="wx-tile hi"><span class="tl">最高</span><span class="tv">' + Math.round(d.temperature_2m_max[0]) + '℃</span></div>' +
+      '<div class="wx-tile lo"><span class="tl">最低</span><span class="tv">' + Math.round(d.temperature_2m_min[0]) + '℃</span></div>' +
+      '<div class="wx-tile pop"><span class="tl">降水確率</span><span class="tv">' + popVal + '</span></div>' +
+      '</div>';
+    // 雨の開始見込み
+    var rainNote = "この先、雨の予報はありません", rainCls = "";
+    if (data.hourly && data.hourly.time) {
+      var nowD = new Date();
+      for (var j=0;j<data.hourly.time.length;j++){
+        var ht = new Date(data.hourly.time[j]);
+        if (ht < nowD) continue;
+        if (ht.getTime() - nowD.getTime() > 24*3600*1000) break;
+        var p = data.hourly.precipitation_probability[j];
+        if (isRainCode(data.hourly.weather_code[j]) && (p == null || p >= 30)) {
+          rainNote = ht.getHours() + "時ごろから雨の見込みです";
+          rainCls = "rain";
+          break;
+        }
+      }
+      if (isRainCode(c.weather_code)) { rainNote = "現在、雨が降っています"; rainCls = "rain"; }
+    }
+    html += '<div class="wx-rain-note ' + rainCls + '">' + rainNote + '</div></div>';
+    document.getElementById("wxBody").innerHTML = html;
+
+    // 時間帯予報（今日の現在時刻〜23時＋明日の朝まで）
+    var hh = "";
+    if (data.hourly && data.hourly.time) {
+      var startIdx = -1, nowD2 = new Date();
+      for (var k=0;k<data.hourly.time.length;k++){
+        var tt = new Date(data.hourly.time[k]);
+        if (tt.getTime() <= nowD2.getTime()) startIdx = k; else break;
+      }
+      if (startIdx < 0) startIdx = 0;
+      var end = Math.min(data.hourly.time.length, startIdx + 18);
+      for (var m=startIdx;m<end;m++){
+        var hd = new Date(data.hourly.time[m]);
+        var code = data.hourly.weather_code[m];
+        var pr = data.hourly.precipitation_probability[m];
+        hh += '<div class="hour' + (m===startIdx ? " now" : "") + (isRainCode(code) ? " is-rain" : "") + '">' +
+          '<div class="h">' + (m===startIdx ? "今" : hd.getHours() + "時") + '</div>' +
+          '<div class="ic">' + wxIcon(code, hd.getHours()>=6 && hd.getHours()<18) + '</div>' +
+          '<div class="t">' + Math.round(data.hourly.temperature_2m[m]) + '°</div>' +
+          '<div class="p">' + (pr != null ? pr + "%" : "") + '</div></div>';
+      }
+    }
+    document.getElementById("hourly").innerHTML = hh;
+  }).then(function(){
+    if (wxRetryTimer) { clearTimeout(wxRetryTimer); wxRetryTimer = null; }
+  }).catch(function(){
+    document.getElementById("wxBody").innerHTML = '<div class="wx-status">天気を取得できませんでした（自動で再試行します）</div>';
+    document.getElementById("hourly").innerHTML = "";
+    if (!wxRetryTimer) wxRetryTimer = setTimeout(function(){ wxRetryTimer = null; loadWeather(); }, 60000);
+  });
+}
+loadWeather();
+setInterval(loadWeather, 15*60*1000);
+
+/* ============================================================
+   ニュースティッカー（Googleニュース / rss2json、30分ごと更新。
+   取得できない場合はJSONPへ切り替え、1分ごとに再試行する）
+   ============================================================ */
+var headlines = [], headlineIdx = 0, tickerTimer = null;
+var tickerEl = document.getElementById("tickerHeadline");
+function showHeadline(){
+  if (!headlines.length) return;
+  tickerEl.classList.add("fade");
+  setTimeout(function(){
+    tickerEl.textContent = headlines[headlineIdx % headlines.length];
+    headlineIdx++;
+    tickerEl.classList.remove("fade");
+  }, 460);
+}
+var newsRetryTimer = null;
+function loadNews(){
+  var rss = encodeURIComponent("https://news.google.com/rss?hl=ja&gl=JP&ceid=JP:ja");
+  var apiUrl = "https://api.rss2json.com/v1/api.json?rss_url=" + rss;
+  // fetch が弾かれる環境向けに、失敗したら JSONP（<script>読み込み）へ切り替える
+  fetchJsonWithTimeout(apiUrl, 12000)
+    .catch(function(){ return jsonp(apiUrl, 12000); })
+    .then(function(data){
+      if (!data || data.status !== "ok" || !data.items || !data.items.length) throw new Error("empty");
+      headlines = data.items.slice(0, 12).map(function(it){ return it.title; });
+      headlineIdx = 0;
+      tickerEl.classList.remove("err");
+      tickerEl.textContent = headlines[0];
+      headlineIdx = 1;
+      if (tickerTimer) clearInterval(tickerTimer);
+      tickerTimer = setInterval(showHeadline, 6000);
+      if (newsRetryTimer) { clearTimeout(newsRetryTimer); newsRetryTimer = null; }
+    })
+    .catch(function(){
+      // すでに見出しが表示できている場合は消さず、裏で再試行だけ続ける
+      if (!headlines.length) {
+        tickerEl.classList.add("err");
+        tickerEl.textContent = "ニュースを取得できませんでした（自動で再試行します）";
+      }
+      if (!newsRetryTimer) newsRetryTimer = setTimeout(function(){ newsRetryTimer = null; loadNews(); }, 60000);
+    });
+}
+loadNews();
+setInterval(loadNews, 30*60*1000);
+
+/* ============================================================
+   自動更新（Muse公開リンク方式）
+   表示変更時は、ユーザーがMuseアプリで公開リンクの「同期」を
+   1回タップする運用。タブレット側はファイル差し替え不要で、
+   同期後の新しい版を自動で拾う。
+   ・版数は head 内の <meta name="page-build"> に持つ
+   ・10分ごとに自分のURLをキャッシュなしで取得し、版数が
+     変わっていたらキャッシュ回避つきで自動再読み込みする
+   ・取得に失敗した場合（file表示・プレビュー環境・通信不良など）は
+     何もせず、表示を乱さない
+   ・同じ版数では再読み込みしない。再読み込み後も古い版が返って
+     きた場合は、URLの _v が検出した版数と一致している間は
+     再度読み込み直さず、無限ループを防ぐ
+   ※ ページ内容を書き換えたら、head内の page-build の版数を必ず上げてください。
+   ============================================================ */
+var PAGE_BUILD = "";
+var pageBuildMeta = document.querySelector('meta[name="page-build"]');
+if (pageBuildMeta) PAGE_BUILD = pageBuildMeta.getAttribute("content") || "";
+var updateCheckBusy = false;
+function queryParam(name){
+  var m = window.location.search.match(new RegExp("[?&]" + name + "=([^&]*)"));
+  return m ? decodeURIComponent(m[1]) : "";
+}
+function forceFreshReload(versionTag){
+  var tag = String(versionTag || "").replace(/[^0-9A-Za-z._-]/g, "");
+  if (!tag || tag === PAGE_BUILD) return;
+  // 既存のクエリ（公開リンク側で必要なものがあれば）を残し、_v だけ差し替える
+  var params = window.location.search.replace(/^\?/, "").split("&").filter(function(kv){
+    return kv && kv.indexOf("_v=") !== 0 && kv.indexOf("_check=") !== 0;
+  });
+  params.push("_v=" + encodeURIComponent(tag));
+  window.location.replace(window.location.pathname + "?" + params.join("&"));
+}
+function checkForUpdate(){
+  if (updateCheckBusy || !PAGE_BUILD) return;
+  // file表示やプレビュー環境など http(s) でない場合は何もしない
+  if (window.location.protocol !== "http:" && window.location.protocol !== "https:") return;
+  updateCheckBusy = true;
+  var sep = window.location.search ? "&" : "?";
+  fetch(window.location.pathname + window.location.search + sep + "_check=" + Date.now(), { cache: "no-store" })
+    .then(function(r){ if (!r.ok) throw new Error("http"); return r.text(); })
+    .then(function(html){
+      var m = html.match(/<meta[^>]*name=["']page-build["'][^>]*content=["']([^"']+)["']/i) ||
+              html.match(/<meta[^>]*content=["']([^"']+)["'][^>]*name=["']page-build["']/i);
+      updateCheckBusy = false;
+      if (!m || m[1] === PAGE_BUILD) return; // 同じ版数では再読み込みしない
+      if (queryParam("_v") === m[1]) return; // この版への再読み込みは試行済み（ループ防止）
+      forceFreshReload(m[1]);
+    })
+    .catch(function(){ updateCheckBusy = false; }); // 失敗時は何もしない
+}
+setInterval(checkForUpdate, 10*60*1000);
+document.addEventListener("visibilitychange", function(){ if (!document.hidden) { tickClock(); checkForUpdate(); } });
+window.addEventListener("pageshow", checkForUpdate);
+
+tickClock();
+scheduleClock();
+</script>
+</body>
+</html>
